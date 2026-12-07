@@ -43,6 +43,9 @@ export const api = {
   updateState: () => invoke<UpdateState>("update_state"),
   checkUpdate: () => invoke<void>("check_update"),
   installUpdate: () => invoke<void>("install_update"),
+  fitUpdateWindow: (height: number, show: boolean) => invoke<void>("fit_update_window", { height, show }),
+  closeUpdateWindow: () => invoke<void>("close_update_window"),
+  retryUpdateCheck: () => invoke<void>("retry_update_check"),
   /** That version's GitHub release page; this version's without one. */
   openReleasePage: (version?: string) => invoke<void>("open_release_page", { version: version ?? null }),
 };

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Clip のアップデート</title>
+    <script type="module" src="/src/update.ts" defer></script>
+  </head>
+  <body class="update">
+    <div id="sheet" class="update-sheet">
+      <div class="update-head">
+        <img class="update-icon" src="/src-tauri/icons/128x128@2x.png" alt="" draggable="false" />
+        <div class="update-titles">
+          <h1 id="title"></h1>
+          <p id="sub" class="muted"></p>
+        </div>
+      </div>
+      <div id="progress" class="update-progress" hidden><div id="bar"></div></div>
+      <p id="detail" class="update-detail" hidden></p>
+      <div class="update-actions">
+        <button id="notes" class="link" hidden></button>
+        <span class="spacer"></span>
+        <button id="secondary" class="button" hidden></button>
+        <button id="primary" class="button primary" hidden></button>
+      </div>
+    </div>
+  </body>
+</html>

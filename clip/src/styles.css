@@ -808,3 +808,145 @@ body.resizing * {
 .icon-btn .knob {
   fill: var(--surface);
 }
+
+/* Update window ----------------------------------------------------------- */
+
+/* Clip's own window for update results (update.html), in place of the OS's
+   message box. The window is sized to .update-sheet. */
+
+body.update {
+  --window-radius: 18px;
+  border: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.rounded body.update {
+  border-radius: var(--window-radius);
+}
+
+.update-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.update-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.update-icon {
+  width: 56px;
+  height: 56px;
+  flex: none;
+}
+
+.update-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-titles h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.update-titles p {
+  margin: 0;
+}
+
+.update-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--hover);
+}
+
+.update-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
+/* No size known yet: a short bar that slides across. */
+.update-progress.moving > div {
+  width: 30%;
+  animation: update-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes update-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.update-detail {
+  max-height: 96px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-actions .link {
+  font-size: 12px;
+}
+
+.update-actions .button {
+  min-width: 72px;
+  padding: 6px 16px;
+}
+
+.update-actions button:focus {
+  outline: none;
+}
+
+.update-actions button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* Each OS's order: macOS puts the default button last, Windows first. */
+.update-actions .spacer {
+  order: 1;
+}
+
+#secondary {
+  order: 2;
+}
+
+#primary {
+  order: 3;
+}
+
+html:not(.mac) #primary {
+  order: 2;
+}
+
+html:not(.mac) #secondary {
+  order: 3;
+}

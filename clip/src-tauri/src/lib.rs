@@ -200,6 +200,24 @@ fn install_update(app: AppHandle) {
     update::install_found(&app);
 }
 
+/// The update window has laid out what it shows: size it to `height`, and
+/// with `show`, bring it up.
+#[tauri::command]
+fn fit_update_window(app: AppHandle, height: f64, show: bool) {
+    update::fit_window(&app, height, show);
+}
+
+#[tauri::command]
+fn close_update_window(app: AppHandle) {
+    update::close_window(&app);
+}
+
+/// "もう一度確認" in the update window: the result shows there again.
+#[tauri::command]
+fn retry_update_check(app: AppHandle) {
+    update::check(&app, update::Check::Menu);
+}
+
 /// A version's GitHub release page (this one's without `version`). The URL is
 /// made here, so the window can't open any other.
 #[tauri::command]
@@ -265,16 +283,15 @@ fn show_manager(app: &AppHandle) {
     }
 }
 
-/// macOS: clips the (transparent, tauri.macos.conf.json) popup window to
-/// rounded corners. The window shadow follows what is drawn, so clipping the
-/// window itself keeps it from being worked out from a square frame before
-/// the page has drawn its own rounded corners. Same radius as
+/// macOS: clips a (transparent, tauri.macos.conf.json) window to rounded
+/// corners. The window shadow follows what is drawn, so clipping the window
+/// itself keeps it from being worked out from a square frame before the page
+/// has drawn its own rounded corners. `radius` is the page's
 /// `--window-radius` in styles.css.
 #[cfg(target_os = "macos")]
-fn round_corners(window: &WebviewWindow) {
+fn round_corners(window: &WebviewWindow, radius: f64) {
     use objc2::{msg_send, runtime::AnyObject};
 
-    const RADIUS: f64 = 20.0;
     let Ok(view) = window.ns_view() else {
         return;
     };
@@ -285,7 +302,7 @@ fn round_corners(window: &WebviewWindow) {
         let _: () = msg_send![view, setWantsLayer: true];
         let layer: *mut AnyObject = msg_send![view, layer];
         if !layer.is_null() {
-            let _: () = msg_send![layer, setCornerRadius: RADIUS];
+            let _: () = msg_send![layer, setCornerRadius: radius];
             let _: () = msg_send![layer, setMasksToBounds: true];
         }
         let ns_window: *mut AnyObject = msg_send![view, window];
@@ -418,8 +435,13 @@ pub fn run() {
             app.manage(Previous::default());
 
             #[cfg(target_os = "macos")]
-            if let Some(window) = app.get_webview_window("popup") {
-                round_corners(&window);
+            {
+                if let Some(window) = app.get_webview_window("popup") {
+                    round_corners(&window, 20.0);
+                }
+                if let Some(window) = app.get_webview_window(update::WINDOW) {
+                    round_corners(&window, 18.0);
+                }
             }
 
             login_item::enable_once(app.handle());
@@ -468,6 +490,9 @@ pub fn run() {
             request_accessibility,
             update_state,
             check_update,
+            fit_update_window,
+            close_update_window,
+            retry_update_check,
             install_update,
             open_release_page,
         ])
