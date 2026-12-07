@@ -1,6 +1,7 @@
 import { CheckCircle2, Download, Info, Loader2, X, XCircle } from "lucide-react";
 import { api } from "../lib/api";
 import { count } from "../lib/format";
+import { useUpdatePrompt } from "../lib/update";
 import { useEffect, useState } from "react";
 import { useStore, type Toast, type ToastKind } from "../store";
 
@@ -128,6 +129,8 @@ function ProgressCard({
 export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   const updating = useStore((s) => s.updating);
+  // The update dialog shows the download itself while it is open.
+  const prompted = useUpdatePrompt((s) => s.prompt !== null);
   const task = useStore((s) => s.task);
   const active = useWindowActive();
   const pct = (r: number) => `${Math.floor(r * 100)}%`;
@@ -142,7 +145,7 @@ export function Toasts() {
           onCancel={() => void api.cancelTask()}
         />
       )}
-      {updating && (
+      {updating && !prompted && (
         <ProgressCard
           icon={<Download size={16} />}
           label={updating.installing ? "インストール中…" : "アップデートをダウンロード中…"}
