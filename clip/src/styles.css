@@ -101,20 +101,20 @@ kbd {
   color: var(--text);
 }
 
+/* Rounded controls are filled, without a border line. */
 .button {
   padding: 5px 14px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--hover);
   white-space: nowrap;
 }
 
 .button:hover {
-  background: var(--hover);
+  background: var(--border);
 }
 
 .button.primary {
-  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-text);
 }
@@ -195,6 +195,10 @@ html.rounded body.popup {
 .notice p {
   flex: 1;
   margin: 0;
+}
+
+.notice .button {
+  background: var(--surface);
 }
 
 /* Snippets and history are on separate tabs. */
@@ -574,14 +578,14 @@ body.resizing * {
 
 .chip {
   padding: 4px 12px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--hover);
   font-size: 12px;
 }
 
 .chip:hover {
-  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -683,7 +687,6 @@ body.resizing * {
 }
 
 .rows {
-  border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface);
 }
@@ -895,7 +898,6 @@ html.rounded body.update {
   margin: 0;
   padding: 8px 12px;
   overflow-y: auto;
-  border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   color: var(--muted);
