@@ -106,82 +106,30 @@ pub mod macos {
     use objc2_foundation::ns_string;
     use tauri::AppHandle;
 
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    struct CGPoint {
-        x: f64,
-        y: f64,
-    }
-
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    struct CGRect {
-        origin: CGPoint,
-        size: CGPoint,
-    }
-
-    impl CGRect {
-        fn contains(&self, p: CGPoint) -> bool {
-            p.x >= self.origin.x
-                && p.y >= self.origin.y
-                && p.x < self.origin.x + self.size.x
-                && p.y < self.origin.y + self.size.y
-        }
-
-        /// Whether this rect spans all of `other`.
-        fn covers(&self, other: &CGRect) -> bool {
-            self.origin.x <= other.origin.x
-                && self.origin.y <= other.origin.y
-                && self.origin.x + self.size.x >= other.origin.x + other.size.x
-                && self.origin.y + self.size.y >= other.origin.y + other.size.y
-        }
-    }
-
     const ON_SCREEN_ONLY: u32 = 1 << 0;
     const EXCLUDE_DESKTOP_ELEMENTS: u32 = 1 << 4;
+    /// `kCGDraggingWindowLevelKey`: the level of the image drawn under the
+    /// pointer while something is dragged (500).
+    const DRAGGING_WINDOW_LEVEL_KEY: i32 = 12;
 
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         static kCGWindowOwnerPID: CFStringRef;
         static kCGWindowLayer: CFStringRef;
-        static kCGWindowBounds: CFStringRef;
         fn CGWindowListCopyWindowInfo(option: u32, relative_to: u32) -> CFArrayRef;
-        fn CGRectMakeWithDictionaryRepresentation(dict: CFDictionaryRef, rect: *mut CGRect) -> bool;
-        fn CGEventCreate(source: *const c_void) -> CFTypeRef;
-        fn CGEventGetLocation(event: CFTypeRef) -> CGPoint;
-        fn CGGetDisplaysWithPoint(point: CGPoint, max: u32, displays: *mut u32, count: *mut u32) -> i32;
-        fn CGDisplayBounds(display: u32) -> CGRect;
+        fn CGWindowLevelForKey(key: i32) -> i32;
     }
 
-    /// The pointer, in the same top-left-origin points as window bounds.
-    fn cursor() -> CGPoint {
-        unsafe {
-            let event = CGEventCreate(std::ptr::null());
-            if event.is_null() {
-                return CGPoint::default();
-            }
-            let at = CGEventGetLocation(event);
-            CFRelease(event);
-            at
-        }
-    }
-
-    /// The bounds of the display under `at`.
-    fn display_at(at: CGPoint) -> Option<CGRect> {
-        let (mut display, mut count) = (0u32, 0u32);
-        let ok = unsafe { CGGetDisplaysWithPoint(at, 1, &mut display, &mut count) } == 0;
-        (ok && count > 0).then(|| unsafe { CGDisplayBounds(display) })
-    }
-
-    /// Whether the frontmost window under `at` belongs to the Dock. Overlays
-    /// above it (other system windows) are looked through; an ordinary app
-    /// window (layer 0 or below) ends the search.
+    /// Whether the Dock is showing a window at the dragging level: the image
+    /// it draws under the pointer while something is dragged out of it (a
+    /// stack's fan or grid, or one of its icons being rearranged).
     ///
-    /// A Dock window spanning the whole display (a transparent one kept above
-    /// every app window) says nothing about where the Dock is, so it is looked
-    /// through too; otherwise any press and move (dragging a window, selecting
-    /// text) would count as a drag out of the Dock.
-    fn on_dock_window(at: CGPoint) -> bool {
+    /// Where the press started says nothing: the Dock draws itself and a
+    /// stack's fan in one transparent window covering the whole display, kept
+    /// above every app window, so a press anywhere on that display is "on the
+    /// Dock". Dragging a window or selecting text never brings up a Dock
+    /// window at this level.
+    fn dock_is_dragging() -> bool {
         let docks = NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("com.apple.dock"));
         let Some(dock_pid) = docks.iter().next().map(|app| app.processIdentifier()) else {
             return false;
@@ -191,29 +139,11 @@ pub mod macos {
             if windows.is_null() {
                 return false;
             }
-            let display = display_at(at);
-            let mut found = false;
-            for i in 0..CFArrayGetCount(windows) {
+            let dragging = CGWindowLevelForKey(DRAGGING_WINDOW_LEVEL_KEY);
+            let found = (0..CFArrayGetCount(windows)).any(|i| {
                 let info = CFArrayGetValueAtIndex(windows, i) as CFDictionaryRef;
-                let mut bounds = CGRect::default();
-                let bounds_dict = CFDictionaryGetValue(info, kCGWindowBounds as *const c_void) as CFDictionaryRef;
-                if bounds_dict.is_null()
-                    || !CGRectMakeWithDictionaryRepresentation(bounds_dict, &mut bounds)
-                    || !bounds.contains(at)
-                {
-                    continue;
-                }
-                if number(info, kCGWindowOwnerPID) == Some(dock_pid) {
-                    if display.is_some_and(|d| bounds.covers(&d)) {
-                        continue;
-                    }
-                    found = true;
-                    break;
-                }
-                if number(info, kCGWindowLayer).unwrap_or(0) <= 0 {
-                    break;
-                }
-            }
+                number(info, kCGWindowOwnerPID) == Some(dock_pid) && number(info, kCGWindowLayer) == Some(dragging)
+            });
             CFRelease(windows as CFTypeRef);
             found
         }
@@ -227,8 +157,6 @@ pub mod macos {
 
     /// How often the mouse button is checked.
     const POLL: Duration = Duration::from_millis(100);
-    /// How far (points) a press on the Dock moves before it is a drag.
-    const DOCK_DRAG_DISTANCE: f64 = 8.0;
 
     /// Watches for file drags starting in other apps and shows the shelf as
     /// soon as one does.
@@ -239,9 +167,10 @@ pub mod macos {
     /// contents.
     ///
     /// Drags out of the Dock (a stack's fan or grid) never touch the drag
-    /// pasteboard, so a press that starts on a Dock window and then moves
-    /// counts as a drag start too. That also catches rearranging the Dock's
-    /// icons; the shelf then hides again as nothing lands on it.
+    /// pasteboard, so the Dock showing its drag image while the button is
+    /// held counts as a drag start too (see [`dock_is_dragging`]). That also
+    /// catches rearranging the Dock's icons; the shelf then hides again as
+    /// nothing lands on it.
     ///
     /// This polls rather than listening for other apps' mouse-dragged
     /// events, which did not catch every drag. Shelf's own drags are seen
@@ -251,9 +180,9 @@ pub mod macos {
             let drag_pasteboard = NSPasteboard::pasteboardWithName(unsafe { NSPasteboardNameDrag });
             let mut last_change = drag_pasteboard.changeCount();
             let mut was_down = false;
-            // Where a press on a Dock window started, until it moves far
-            // enough to be a drag.
-            let mut dock_press: Option<CGPoint> = None;
+            // Whether the current press already brought up the shelf as a
+            // drag out of the Dock.
+            let mut dock_drag_seen = false;
             loop {
                 thread::sleep(POLL);
                 // This thread has no run loop to drain autoreleased objects.
@@ -264,22 +193,15 @@ pub mod macos {
                         if change != last_change {
                             last_change = change;
                             if has_files(&drag_pasteboard) {
-                                dock_press = None;
                                 super::on_drag_started(&app);
                             }
                         }
-                        if !was_down {
-                            let at = cursor();
-                            dock_press = on_dock_window(at).then_some(at);
-                        } else if let Some(start) = dock_press {
-                            let at = cursor();
-                            if (at.x - start.x).hypot(at.y - start.y) >= DOCK_DRAG_DISTANCE {
-                                dock_press = None;
-                                super::on_drag_started(&app);
-                            }
+                        if !dock_drag_seen && dock_is_dragging() {
+                            dock_drag_seen = true;
+                            super::on_drag_started(&app);
                         }
                     } else if was_down {
-                        dock_press = None;
+                        dock_drag_seen = false;
                         // A drag too quick to catch while the button was held
                         // must not count as one at the next click.
                         last_change = drag_pasteboard.changeCount();
