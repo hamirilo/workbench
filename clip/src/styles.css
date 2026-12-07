@@ -1,5 +1,5 @@
 :root {
-  /* macOS's own colors: system blue, neutral greys, solid blue selection. */
+  /* macOS's own colors: system blue and neutral greys. */
   --bg: #f5f5f7;
   --surface: #ffffff;
   --text: #1d1d1f;
@@ -9,7 +9,6 @@
   --accent: #007aff;
   --accent-text: #ffffff;
   --accent-soft: rgba(0, 122, 255, 0.12);
-  --on-accent-muted: rgba(255, 255, 255, 0.78);
   --segment-active: #ffffff;
   --danger: #e5342a;
   --warning: #c93400;
@@ -27,7 +26,6 @@
     --accent: #0a84ff;
     --accent-text: #ffffff;
     --accent-soft: rgba(10, 132, 255, 0.22);
-    --on-accent-muted: rgba(255, 255, 255, 0.75);
     --segment-active: #636366;
     --danger: #ff453a;
     --warning: #ff9f0a;
@@ -286,21 +284,8 @@ html.rounded body.popup {
   border-radius: 8px;
 }
 
-/* Like a focused macOS list: the selected row is solid blue, its text white. */
 .row.selected {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.row.selected .row-text,
-.row.selected .row-text.history-text,
-.row.selected .row-time,
-.row.selected .row-key {
-  color: var(--on-accent-muted);
-}
-
-.row.selected .row-text.history-text {
-  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 
 .row-main {
@@ -357,17 +342,11 @@ html.rounded body.popup {
 
 .row.selected .row-action {
   display: inline-flex;
-  color: var(--on-accent-muted);
 }
 
 .row-action:hover {
   background: var(--hover);
   color: var(--text);
-}
-
-.row.selected .row-action:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--accent-text);
 }
 
 .empty {
