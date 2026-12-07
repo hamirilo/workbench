@@ -7,8 +7,9 @@ export default defineConfig({
   clearScreen: false,
   build: {
     rollupOptions: {
-      // The shelf itself, plus the thin edge strip that opens it mid-drag.
-      input: { main: "index.html", edge: "edge.html" },
+      // The shelf itself, the thin edge strip that opens it mid-drag, and the
+      // window that tells about updates.
+      input: { main: "index.html", edge: "edge.html", update: "update.html" },
     },
   },
   server: {

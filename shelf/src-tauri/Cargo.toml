@@ -18,9 +18,8 @@ tauri-plugin-drag = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# In-app updates (update.rs): the check, and the dialogs that offer it.
+# In-app updates (update.rs).
 tauri-plugin-updater = "2"
-tauri-plugin-dialog = "2"
 # Launch at login, and the show / hide shortcut (lib.rs).
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
