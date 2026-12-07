@@ -194,9 +194,51 @@ html.rounded body.popup {
   margin: 0;
 }
 
-#list-wrap {
+/* Snippets and history are on separate tabs. */
+.segments {
+  display: flex;
+  align-self: flex-start;
+  gap: 4px;
+  margin: 2px 12px 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.segment.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.segment-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* The list on the left and the preview on the right, with a splitter between
+   them that the user can drag (its width is --preview-width). */
+.popup-body {
+  --preview-width: 340px;
+  display: flex;
   flex: 1;
   min-height: 0;
+}
+
+#list-wrap {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
@@ -223,13 +265,6 @@ html.rounded body.popup {
   margin: 0;
   padding: 4px 6px 8px;
   list-style: none;
-}
-
-.section {
-  padding: 8px 8px 3px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .row {
@@ -306,10 +341,6 @@ html.rounded body.popup {
   color: var(--text);
 }
 
-.register {
-  padding: 6px 8px 4px;
-}
-
 .empty {
   padding: 36px 32px;
   color: var(--muted);
@@ -330,18 +361,68 @@ html.rounded body.popup {
   margin-top: 6px;
 }
 
+.splitter {
+  flex: none;
+  width: 10px;
+  margin: 4px 0 8px;
+  cursor: col-resize;
+  position: relative;
+}
+
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.splitter:hover::after,
+.splitter.dragging::after {
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+}
+
 .preview {
-  max-height: 84px;
-  margin: 0 12px 6px;
-  padding: 8px 14px;
-  overflow-y: auto;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--preview-width);
+  margin: 4px 12px 8px 0;
+  overflow: hidden;
   border-radius: 14px;
   background: var(--surface);
+}
+
+.preview-info {
+  flex: none;
+  padding: 10px 14px 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-text {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px 12px;
+  overflow-y: auto;
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
   user-select: text;
   -webkit-user-select: text;
+  scrollbar-width: thin;
 }
 
 .hints {

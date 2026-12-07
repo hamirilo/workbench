@@ -3,12 +3,17 @@ import { api, el, HistoryItem, matches, MOD, oneLine, relativeTime, Snippet, Sta
 
 /** One choosable line of the list. */
 type Row = { kind: "snippet"; snippet: Snippet } | { kind: "history"; item: HistoryItem };
+type Tab = Row["kind"];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const queryEl = $<HTMLInputElement>("query");
 const listEl = $<HTMLUListElement>("list");
 const emptyEl = $("empty");
+const bodyEl = $("body");
 const previewEl = $("preview");
+const previewInfoEl = $("preview-info");
+const previewTextEl = $("preview-text");
+const splitterEl = $("splitter");
 const hintsEl = $("hints");
 const noticeEl = $("notice");
 
@@ -16,6 +21,10 @@ let snippets: Snippet[] = [];
 let history: HistoryItem[] = [];
 let status: Status | null = null;
 let rows: Row[] = [];
+/** The other tab's matches, for the counts on the tabs. */
+let counts: Record<Tab, number> = { snippet: 0, history: 0 };
+/** Null until the first load picks one; kept while Clip runs. */
+let tab: Tab | null = null;
 let selected = 0;
 let toastTimer: number | undefined;
 /** Where the mouse last was, so a list scrolling under a still mouse doesn't move the selection. */
@@ -36,41 +45,36 @@ async function load() {
   } catch (e) {
     console.error("load", e);
   }
+  // Start on the snippets, the main use, unless there are none yet.
+  tab ??= snippets.some((s) => s.text !== "") ? "snippet" : "history";
   render();
 }
 
 // ---------------------------------------------------------------------------
 // Rendering
 
-function filtered(): Row[] {
+function filtered(kind: Tab): Row[] {
   const q = queryEl.value;
-  return [
-    ...snippets
+  if (kind === "snippet") {
+    return snippets
       .filter((s) => s.text !== "" && matches(q, `${s.label}\n${s.text}`))
-      .map((snippet): Row => ({ kind: "snippet", snippet })),
-    ...history.filter((h) => matches(q, h.text)).map((item): Row => ({ kind: "history", item })),
-  ];
+      .map((snippet): Row => ({ kind: "snippet", snippet }));
+  }
+  return history.filter((h) => matches(q, h.text)).map((item): Row => ({ kind: "history", item }));
 }
 
 /** Rebuilds the list. The selected entry stays selected if it is still there. */
 function render(resetSelection = false) {
   const keep = !resetSelection && rows[selected] ? keyOf(rows[selected]) : null;
-  rows = filtered();
+  const current = tab ?? "snippet";
+  rows = filtered(current);
+  const other: Tab = current === "snippet" ? "history" : "snippet";
+  counts = { [current]: rows.length, [other]: filtered(other).length } as Record<Tab, number>;
   const kept = keep ? rows.findIndex((r) => keyOf(r) === keep) : -1;
   selected = kept >= 0 ? kept : 0;
 
-  const items: HTMLElement[] = [];
-  const firstHistory = rows.findIndex((r) => r.kind === "history");
-  rows.forEach((row, i) => {
-    if (i === 0 && row.kind === "snippet") items.push(el("li", "section", "スニペット"));
-    if (i === firstHistory) items.push(el("li", "section", "履歴"));
-    items.push(rowElement(row, i));
-  });
-  if (!queryEl.value && !snippets.some((s) => s.text !== "") && rows.length > 0) {
-    // Point first-time users at snippets, the main use.
-    items.unshift(el("li", "section", "スニペット"), registerPrompt());
-  }
-  listEl.replaceChildren(...items);
+  listEl.replaceChildren(...rows.map(rowElement));
+  renderTabs();
   renderEmpty();
   renderSelection();
   renderNotice();
@@ -120,29 +124,53 @@ function actionButton(title: string, path: string, onClick: () => void) {
   return button;
 }
 
-function registerPrompt() {
-  const li = el("li", "register");
-  const button = el("button", "link", "＋ メールアドレスや電話番号を登録する…");
-  button.addEventListener("click", () => api.openManager());
-  li.append(button);
-  return li;
+const TAB_NAMES: Record<Tab, string> = { snippet: "スニペット", history: "履歴" };
+
+function renderTabs() {
+  for (const button of document.querySelectorAll<HTMLElement>(".segment")) {
+    const kind = button.dataset.tab as Tab;
+    const on = kind === tab;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-selected", String(on));
+  }
+  $("count-snippet").textContent = String(counts.snippet);
+  $("count-history").textContent = String(counts.history);
+}
+
+function switchTab(to?: Tab) {
+  tab = to ?? (tab === "snippet" ? "history" : "snippet");
+  render(true);
+  listEl.scrollTop = 0;
 }
 
 function renderEmpty() {
   emptyEl.hidden = rows.length > 0;
   if (rows.length > 0) return;
   emptyEl.replaceChildren();
+  const other: Tab = tab === "snippet" ? "history" : "snippet";
   if (queryEl.value) {
-    emptyEl.append(el("p", undefined, `「${queryEl.value}」に一致するものはありません`));
+    emptyEl.append(el("p", undefined, `「${queryEl.value}」に一致する${TAB_NAMES[tab ?? "snippet"]}はありません`));
+    if (counts[other] > 0) {
+      const button = el("button", "link", `${TAB_NAMES[other]}に ${counts[other]} 件あります（Tab で切り替え）`);
+      button.addEventListener("click", () => switchTab(other));
+      emptyEl.append(button);
+    }
     return;
   }
-  emptyEl.append(
-    el("p", "empty-title", "まだ何もありません"),
-    el("p", undefined, "メールアドレスや電話番号をスニペットに登録すると、ここからすぐ入力できます。コピーしたものも、ここに履歴として並びます。"),
-  );
-  const button = el("button", "button primary", "スニペットを登録する…");
-  button.addEventListener("click", () => api.openManager());
-  emptyEl.append(button);
+  if (tab === "snippet") {
+    emptyEl.append(
+      el("p", "empty-title", "スニペットはまだありません"),
+      el("p", undefined, "メールアドレスや電話番号、署名などを登録すると、ここからすぐ入力できます。"),
+    );
+    const button = el("button", "button primary", "スニペットを登録する…");
+    button.addEventListener("click", () => api.openManager());
+    emptyEl.append(button);
+  } else {
+    emptyEl.append(
+      el("p", "empty-title", "履歴はまだありません"),
+      el("p", undefined, "Clip が起動しているあいだにコピーしたものが、ここに新しい順で並びます。"),
+    );
+  }
 }
 
 function renderSelection(scroll = true) {
@@ -152,15 +180,28 @@ function renderSelection(scroll = true) {
     if (on && scroll) li.scrollIntoView({ block: "nearest" });
   }
   const row = rows[selected];
-  previewEl.textContent = row ? textOf(row) : "";
   previewEl.hidden = !row;
+  splitterEl.hidden = !row;
+  previewInfoEl.textContent = row ? previewInfo(row) : "";
+  previewTextEl.textContent = row ? textOf(row) : "";
+  previewTextEl.scrollTop = 0;
   renderHints();
+}
+
+/** What the preview says above the text: where it is from, and how long it is. */
+function previewInfo(row: Row) {
+  const text = textOf(row);
+  const from =
+    row.kind === "snippet"
+      ? `スニペット「${row.snippet.label || "（名前なし）"}」`
+      : `履歴 · ${relativeTime(row.item.copiedAt)}`;
+  return [from, `${[...text].length}文字`, `${text.split("\n").length}行`].join(" · ");
 }
 
 function renderHints() {
   if (toastTimer !== undefined) return;
   const auto = status?.autoPaste ?? true;
-  const hints = ["↑↓ 選ぶ", auto ? "Enter 入力" : "Enter コピー"];
+  const hints = ["↑↓ 選ぶ", "Tab 切り替え", auto ? "Enter 入力" : "Enter コピー"];
   if (auto) hints.push(`${MOD}Enter コピーだけ`);
   if (rows[selected]?.kind === "history") hints.push(`${MOD}S スニペットにする`);
   hints.push("Esc 閉じる");
@@ -229,6 +270,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowUp") move(-1);
   else if (e.key === "PageDown") move(8);
   else if (e.key === "PageUp") move(-8);
+  else if (e.key === "Tab") switchTab();
   else if (e.key === "Enter") choose(selected, !mod);
   else if (e.key === "Escape") {
     if (queryEl.value) {
@@ -246,8 +288,61 @@ document.addEventListener("keydown", (e) => {
 });
 
 queryEl.addEventListener("input", () => render(true));
+for (const button of document.querySelectorAll<HTMLElement>(".segment")) {
+  button.addEventListener("mousedown", (e) => e.preventDefault()); // keep the focus in the search box
+  button.addEventListener("click", () => switchTab(button.dataset.tab as Tab));
+}
 $("manage").addEventListener("click", () => api.openManager());
 $("allow").addEventListener("click", () => api.requestAccessibility());
+
+// ---------------------------------------------------------------------------
+// Preview width: the splitter between the list and the preview can be dragged.
+// The width is this window's own setting, so it is kept in localStorage.
+
+const PREVIEW_WIDTH_KEY = "previewWidth";
+const DEFAULT_PREVIEW_WIDTH = 340;
+const MIN_PREVIEW_WIDTH = 200;
+const MIN_LIST_WIDTH = 280;
+
+function setPreviewWidth(width: number) {
+  const max = bodyEl.clientWidth - MIN_LIST_WIDTH;
+  const clamped = Math.round(Math.max(MIN_PREVIEW_WIDTH, Math.min(max, width)));
+  bodyEl.style.setProperty("--preview-width", `${clamped}px`);
+  return clamped;
+}
+
+const savedWidth = Number(localStorage.getItem(PREVIEW_WIDTH_KEY));
+if (savedWidth > 0) bodyEl.style.setProperty("--preview-width", `${savedWidth}px`);
+
+splitterEl.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  splitterEl.setPointerCapture(e.pointerId);
+  splitterEl.classList.add("dragging");
+  document.body.classList.add("resizing");
+  // The preview's right edge stays put; its left edge follows the pointer.
+  const right = previewEl.getBoundingClientRect().right;
+  const offset = previewEl.getBoundingClientRect().left - e.clientX;
+  const onMove = (ev: PointerEvent) => setPreviewWidth(right - ev.clientX - offset);
+  const onUp = () => {
+    splitterEl.removeEventListener("pointermove", onMove);
+    splitterEl.removeEventListener("pointerup", onUp);
+    splitterEl.removeEventListener("pointercancel", onUp);
+    splitterEl.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+    localStorage.setItem(PREVIEW_WIDTH_KEY, String(previewEl.getBoundingClientRect().width));
+    queryEl.focus();
+  };
+  splitterEl.addEventListener("pointermove", onMove);
+  splitterEl.addEventListener("pointerup", onUp);
+  splitterEl.addEventListener("pointercancel", onUp);
+});
+
+splitterEl.addEventListener("dblclick", () => {
+  localStorage.removeItem(PREVIEW_WIDTH_KEY);
+  setPreviewWidth(DEFAULT_PREVIEW_WIDTH);
+  queryEl.focus();
+});
 
 // The window is reused: start fresh each time the shortcut brings it up.
 listen("popup-shown", () => {
