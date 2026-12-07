@@ -1,0 +1,188 @@
+/* The update window (update.html): Shelf's own window for update results,
+   in place of the OS's message box. styles.css gives the colours; the window
+   is sized to .update-sheet. */
+
+body.update {
+  --u-bg: var(--bg);
+  --u-surface: var(--surface);
+  --u-text: var(--text);
+  --u-muted: var(--muted);
+  --u-border: var(--border);
+  --u-hover: var(--hover);
+  --u-accent: var(--accent);
+  --u-on-accent: #ffffff;
+  display: block;
+  height: auto;
+  min-height: 100%;
+  border: 1px solid var(--u-border);
+  background: var(--u-bg);
+  color: var(--u-text);
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.rounded body.update {
+  border-radius: 18px;
+}
+
+.update-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.update-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.update-icon {
+  width: 56px;
+  height: 56px;
+  flex: none;
+}
+
+.update-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-titles h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.update-titles p {
+  margin: 0;
+  color: var(--u-muted);
+}
+
+.update-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--u-hover);
+}
+
+.update-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--u-accent);
+  transition: width 0.2s;
+}
+
+/* No size known yet: a short bar that slides across. */
+.update-progress.moving > div {
+  width: 30%;
+  animation: update-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes update-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.update-detail {
+  max-height: 96px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--u-border);
+  border-radius: 10px;
+  background: var(--u-surface);
+  color: var(--u-muted);
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-actions button {
+  font: inherit;
+  cursor: default;
+}
+
+.update-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--u-accent);
+  font-size: 12px !important;
+}
+
+.update-link:hover {
+  text-decoration: underline;
+}
+
+.update-button {
+  min-width: 72px;
+  padding: 6px 16px;
+  border: 1px solid var(--u-border);
+  border-radius: 999px;
+  background: var(--u-surface);
+  color: var(--u-text);
+  white-space: nowrap;
+}
+
+.update-button:hover {
+  background: var(--u-hover);
+}
+
+.update-button.primary {
+  border-color: var(--u-accent);
+  background: var(--u-accent);
+  color: var(--u-on-accent);
+}
+
+.update-button.primary:hover {
+  background: var(--u-accent);
+  filter: brightness(1.08);
+}
+
+.update-actions button:focus {
+  outline: none;
+}
+
+.update-actions button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--u-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* Each OS's order: macOS puts the default button last, Windows first. */
+.update-spacer {
+  flex: 1;
+  order: 1;
+}
+
+#secondary {
+  order: 2;
+}
+
+#primary {
+  order: 3;
+}
+
+html:not(.mac) #primary {
+  order: 2;
+}
+
+html:not(.mac) #secondary {
+  order: 3;
+}

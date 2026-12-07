@@ -182,16 +182,15 @@ fn dock_to_right_edge(window: &WebviewWindow) -> tauri::Result<()> {
     window.set_position(PhysicalPosition::new(x, y))
 }
 
-/// macOS: clips the (transparent, tauri.macos.conf.json) shelf window to
-/// rounded corners. The window shadow follows what is drawn, so clipping the
-/// window itself keeps it from being worked out from a square frame before
-/// the page has drawn its own rounded corners. Same radius as
-/// `--window-radius` in styles.css.
+/// macOS: clips a (transparent, tauri.macos.conf.json) window to rounded
+/// corners. The window shadow follows what is drawn, so clipping the window
+/// itself keeps it from being worked out from a square frame before the page
+/// has drawn its own rounded corners. `radius` is the one the page draws
+/// (`--window-radius` in styles.css, 18px in update.css).
 #[cfg(target_os = "macos")]
-fn round_corners(window: &WebviewWindow) {
+fn round_corners(window: &WebviewWindow, radius: f64) {
     use objc2::{msg_send, runtime::AnyObject};
 
-    const RADIUS: f64 = 20.0;
     let Ok(view) = window.ns_view() else {
         return;
     };
@@ -202,7 +201,7 @@ fn round_corners(window: &WebviewWindow) {
         let _: () = msg_send![view, setWantsLayer: true];
         let layer: *mut AnyObject = msg_send![view, layer];
         if !layer.is_null() {
-            let _: () = msg_send![layer, setCornerRadius: RADIUS];
+            let _: () = msg_send![layer, setCornerRadius: radius];
             let _: () = msg_send![layer, setMasksToBounds: true];
         }
         let ns_window: *mut AnyObject = msg_send![view, window];
@@ -305,6 +304,43 @@ fn setup_tray(app: &AppHandle, has_shortcut: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The update window: what the last check found.
+#[tauri::command]
+fn update_state() -> update::UpdateState {
+    update::state()
+}
+
+/// "更新して再起動" in the update window.
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    update::install_found(&app);
+}
+
+/// "もう一度確認" in the update window: the result shows there again.
+#[tauri::command]
+fn retry_update_check(app: AppHandle) {
+    update::check(&app, true);
+}
+
+/// The update window has laid out what it shows: size it to `height`, and
+/// with `show`, bring it up.
+#[tauri::command]
+fn fit_update_window(app: AppHandle, height: f64, show: bool) {
+    update::fit_window(&app, height, show);
+}
+
+#[tauri::command]
+fn close_update_window(app: AppHandle) {
+    update::close_window(&app);
+}
+
+/// A version's GitHub release page (this one's without `version`). The URL is
+/// made here, so the window can't open any other.
+#[tauri::command]
+fn open_release_page(app: AppHandle, version: Option<String>) {
+    update::open_release_page(&app, &version.unwrap_or_else(|| app.package_info().version.to_string()));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -317,7 +353,6 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(login_item::plugin())
         .plugin(shortcut::plugin())
@@ -340,12 +375,16 @@ pub fn run() {
             create_edge_strip(app.handle())?;
             update::check_periodically(app.handle());
             #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window(update::WINDOW) {
+                round_corners(&window, 18.0);
+            }
+            #[cfg(target_os = "macos")]
             drag_watch::macos::install(app.handle().clone());
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = dock_to_right_edge(&window);
                 #[cfg(target_os = "macos")]
-                round_corners(&window);
+                round_corners(&window, 20.0);
                 // Otherwise the shelf waits, hidden, for the next drag. It is
                 // shown on the very first launch so people see it exists.
                 if has_items || first_run {
@@ -376,6 +415,12 @@ pub fn run() {
             reveal_item,
             open_item,
             edge_drag_enter,
+            update_state,
+            install_update,
+            retry_update_check,
+            fit_update_window,
+            close_update_window,
+            open_release_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
