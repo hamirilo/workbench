@@ -6,6 +6,7 @@ import { ShortcutHelp } from "./components/ShortcutHelp";
 import { StartScreen } from "./components/StartScreen";
 import { StatusBar } from "./components/StatusBar";
 import { Toasts } from "./components/Toasts";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { Toolbar } from "./components/Toolbar";
 import { Viewer } from "./components/Viewer";
 import { listenForFiles } from "./lib/actions";
@@ -51,6 +52,7 @@ export default function App() {
       {dialog === "settings" && <SettingsDialog />}
       {dialog === "shortcuts" && <ShortcutHelp />}
       {dropping && <DropOverlay />}
+      <UpdateDialog />
       <Toasts />
     </div>
   );
