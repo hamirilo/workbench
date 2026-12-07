@@ -7,8 +7,9 @@ export default defineConfig({
   clearScreen: false,
   build: {
     rollupOptions: {
-      // The popup that the shortcut brings up, and the snippets / settings window.
-      input: { main: "index.html", manage: "manage.html" },
+      // The popup that the shortcut brings up, the snippets / settings window,
+      // and the window that tells about updates.
+      input: { main: "index.html", manage: "manage.html", update: "update.html" },
     },
   },
   server: {

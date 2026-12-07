@@ -10,13 +10,17 @@
 //! menu item also shows the download's progress, and an update put off with
 //! "あとで" (its version, to install it from there).
 //!
-//! The dialog names the app in its title, and what changed is on the GitHub
-//! release page ("更新内容を見る"), not in the dialog (Platform Distribution §4).
+//! Results are shown in Clip's own small window (`update.html`, label
+//! [`WINDOW`]) rather than the OS's message box, so it looks like the rest of
+//! Clip and carries its icon. The window names the app, and what changed is on
+//! the GitHub release page ("更新内容を見る"), not in the window (Platform
+//! Distribution §4).
 //!
-//! The settings' "アップデート" section shows the same check's state
-//! ([`UpdateState`], sent as `update-state`). While the snippets and settings
-//! window is open, every result goes there instead of a dialog, so nothing
-//! pops up in front of someone working in it (Platform Distribution §4).
+//! The window and the settings' "アップデート" section show the same check's
+//! state ([`UpdateState`], sent as `update-state`). While the snippets and
+//! settings window is open, every result goes there instead of the update
+//! window, so nothing pops up in front of someone working in it (Platform
+//! Distribution §4).
 
 use std::{
     sync::{
@@ -28,13 +32,18 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{async_runtime::block_on, menu::MenuItem, AppHandle, Emitter, Manager, Url, Wry};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
+use tauri::{async_runtime::block_on, menu::MenuItem, AppHandle, Emitter, LogicalSize, Manager, Url, Wry};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::{feed, proxy, store::Store};
 
 pub const MENU_LABEL: &str = "アップデートを確認…";
+
+/// The label of the update window (tauri.conf.json).
+pub const WINDOW: &str = "update";
+
+/// The update window's width; its height follows what it shows.
+const WINDOW_WIDTH: f64 = 440.0;
 
 /// How often the app checks while it keeps running. Clip lives in the menu
 /// bar and is rarely quit, so a check at launch alone could go stale for
@@ -140,21 +149,19 @@ pub fn check(app: &AppHandle, from: Check) {
         if in_settings && from == Check::Menu {
             reveal_section(&app);
         }
-        let found = find(&app);
-        let version = app.package_info().version.to_string();
-        match found {
+        match find(&app) {
             Ok(Some(update)) => {
                 set_state(&app, UpdateState::Available { version: update.version.clone() });
                 *FOUND.lock().unwrap() = Some(update.clone());
                 if !in_settings {
-                    offer(&app, update);
+                    open_window(&app);
                 }
             }
             Ok(None) => {
                 set_state(&app, UpdateState::Latest);
                 *FOUND.lock().unwrap() = None;
                 if from == Check::Menu && !in_settings {
-                    show(&app, MessageDialogKind::Info, format!("Clip v{version} は最新版です。"));
+                    open_window(&app);
                 }
             }
             Err(e) => {
@@ -169,7 +176,7 @@ pub fn check(app: &AppHandle, from: Check) {
                     },
                 );
                 if from == Check::Menu && !in_settings {
-                    show(&app, MessageDialogKind::Error, format!("アップデートを確認できませんでした。\n{e}"));
+                    open_window(&app);
                 }
             }
         }
@@ -241,42 +248,6 @@ fn find(app: &AppHandle) -> tauri_plugin_updater::Result<Option<Update>> {
     block_on(builder.build()?.check())
 }
 
-const INSTALL: &str = "更新して再起動";
-const LATER: &str = "あとで";
-const NOTES: &str = "更新内容を見る";
-
-/// Asks whether to install. The title names the app (on macOS the alert's
-/// bold line, on Windows the window's title), so it never reads as an
-/// anonymous pop-up. Put off, the version stays in the tray menu and the
-/// settings until the next check.
-fn offer(app: &AppHandle, update: Update) {
-    let name = &app.package_info().name;
-    let text = format!(
-        "v{} が使えます（今のバージョンは v{}）。\n更新すると {name} が再起動します。",
-        update.version, update.current_version
-    );
-    // Each OS's order: macOS puts the default on the right with "later" next
-    // to it, Windows puts the default first and "later" last (Esc is "later").
-    let buttons = if cfg!(target_os = "macos") {
-        MessageDialogButtons::YesNoCancelCustom(INSTALL.into(), LATER.into(), NOTES.into())
-    } else {
-        MessageDialogButtons::YesNoCancelCustom(INSTALL.into(), NOTES.into(), LATER.into())
-    };
-    bring_to_front(app);
-    let choice = app
-        .dialog()
-        .message(text)
-        .title(format!("{name} の新しいバージョンがあります"))
-        .kind(MessageDialogKind::Info)
-        .buttons(buttons)
-        .blocking_show_with_result();
-    match choice {
-        MessageDialogResult::Custom(c) if c == INSTALL => install(app, update),
-        MessageDialogResult::Custom(c) if c == NOTES => open_release_page(app, &update.version),
-        _ => {}
-    }
-}
-
 /// Downloads and installs `update`, then restarts into it. Returns only when
 /// it failed.
 fn install(app: &AppHandle, update: Update) {
@@ -303,10 +274,9 @@ fn install(app: &AppHandle, update: Update) {
         },
     ));
     if let Err(e) = result {
-        let text = format!("アップデートに失敗しました。もう一度試すか、GitHub から新しい版を入れてください。\n\n{e}");
         set_state(app, UpdateState::Failed { version: update.version.clone(), message: e.to_string() });
         if !settings_open(app) {
-            show(app, MessageDialogKind::Error, text);
+            open_window(app);
         }
         return;
     }
@@ -323,10 +293,34 @@ pub fn open_release_page(app: &AppHandle, version: &str) {
     }
 }
 
-fn show(app: &AppHandle, kind: MessageDialogKind, text: String) {
-    bring_to_front(app);
-    let title = format!("{} のアップデート", app.package_info().name);
-    app.dialog().message(text).title(title).kind(kind).buttons(MessageDialogButtons::Ok).blocking_show();
+/// Asks the update window to show the current state. The page lays it out,
+/// then calls [`fit_window`] to size and show the window.
+fn open_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.emit("update-window", ());
+    }
+}
+
+/// Sizes the update window to the page's `height` and, with `show`, brings it
+/// up in the middle of the screen. Put off with "あとで", the version stays in
+/// the tray menu and the settings until the next check.
+pub fn fit_window(app: &AppHandle, height: f64, show: bool) {
+    let Some(window) = app.get_webview_window(WINDOW) else {
+        return;
+    };
+    let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, height.clamp(120.0, 600.0)));
+    if show {
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+        bring_to_front(app);
+    }
+}
+
+pub fn close_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.hide();
+    }
 }
 
 fn set_menu(app: &AppHandle, text: &str, enabled: bool) {

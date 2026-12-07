@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the popup and the snippets / settings window",
-  "windows": ["popup", "manage"],
+  "description": "Permissions for the popup, the snippets / settings window and the update window",
+  "windows": ["popup", "manage", "update"],
   "permissions": ["core:default"]
 }
