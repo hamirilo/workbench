@@ -23,12 +23,23 @@
       <button id="allow" class="button">許可する…</button>
     </div>
 
-    <main id="list-wrap">
-      <ul id="list"></ul>
-      <div id="empty" class="empty" hidden></div>
-    </main>
+    <nav class="segments" role="tablist" aria-label="表示するもの">
+      <button class="segment" data-tab="snippet" role="tab">スニペット<span class="segment-count" id="count-snippet"></span></button>
+      <button class="segment" data-tab="history" role="tab">履歴<span class="segment-count" id="count-history"></span></button>
+    </nav>
 
-    <div id="preview" class="preview"></div>
+    <div id="body" class="popup-body">
+      <main id="list-wrap">
+        <ul id="list"></ul>
+        <div id="empty" class="empty" hidden></div>
+      </main>
+      <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="プレビューの幅" title="ドラッグで幅を変える（ダブルクリックで元に戻す）"></div>
+      <aside id="preview" class="preview">
+        <div id="preview-info" class="preview-info"></div>
+        <div id="preview-text" class="preview-text"></div>
+      </aside>
+    </div>
+
     <footer id="hints" class="hints"></footer>
   </body>
 </html>
