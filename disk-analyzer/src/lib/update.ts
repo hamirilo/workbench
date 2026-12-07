@@ -5,16 +5,15 @@
 // app itself carry no quarantine attribute, so an update applied from inside the
 // app launches without that warning. Only the first install still shows it.
 //
-// What changed is on the GitHub release page, not in the app: the dialog and
-// the settings' アップデート section link there ("更新内容を見る").
+// What changed is on the GitHub release page, not in the app: the update dialog
+// (src/components/UpdateDialog.tsx) and the settings' アップデート section link
+// there ("更新内容を見る").
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
-import { message } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { create } from "zustand";
 import { api } from "./api";
-import { isMac } from "./keys";
 import { warn } from "./log";
 import { useStore } from "../store";
 
@@ -37,6 +36,17 @@ export type UpdateState =
 
 export const useUpdate = create<UpdateState>(() => ({ state: "idle" }));
 const setUpdate = (s: UpdateState) => useUpdate.setState(s, true);
+
+/**
+ * What the update dialog shows (src/components/UpdateDialog.tsx); null = closed.
+ * While it downloads, the store's `updating` drives its progress bar.
+ */
+export type UpdatePrompt = { kind: "available"; version: string } | { kind: "failed"; version: string; error: string };
+
+export const useUpdatePrompt = create<{ prompt: UpdatePrompt | null }>(() => ({ prompt: null }));
+const setPrompt = (prompt: UpdatePrompt | null) => useUpdatePrompt.setState({ prompt });
+/** "あとで" / "閉じる": the settings (and the next check) offer it again. */
+export const closeUpdatePrompt = () => setPrompt(null);
 
 /** The update found by the last check, until it is installed. */
 let pending: Update | null = null;
@@ -123,7 +133,7 @@ export async function checkForUpdate(manual: boolean) {
     }
     pending = update;
     setUpdate({ state: "available", version: update.version });
-    if (!inSettings()) await offer(update);
+    if (!inSettings()) setPrompt({ kind: "available", version: update.version });
   } catch (e) {
     if (manual) {
       setUpdate({ state: "error", error: String(e) });
@@ -132,32 +142,6 @@ export async function checkForUpdate(manual: boolean) {
   } finally {
     busy = false;
   }
-}
-
-const INSTALL = "更新して再起動";
-const LATER = "あとで";
-const NOTES = "更新内容を見る";
-
-/**
- * Asks whether to install. The title names the app (on macOS it is the
- * alert's bold line, on Windows the window's title), so it never reads as
- * an anonymous pop-up; what changed is one click away on GitHub.
- */
-async function offer(update: Update) {
-  const choice = await message(
-    `v${update.version} が使えます（今のバージョンは v${update.currentVersion}）。\n` +
-      `更新すると ${APP_NAME} が再起動します。`,
-    {
-      title: `${APP_NAME} の新しいバージョンがあります`,
-      kind: "info",
-      // Each OS's order: macOS puts the default on the right with "later"
-      // next to it, Windows puts the default first and "later" last.
-      buttons: isMac ? { yes: INSTALL, no: LATER, cancel: NOTES } : { yes: INSTALL, no: NOTES, cancel: LATER },
-    },
-  );
-  if (choice === INSTALL) await install(update);
-  else if (choice === NOTES) openReleaseNotes(update.version);
-  // あとで, Esc: the settings (and the next check) offer it again.
 }
 
 /** Installs the update the last check found (the settings' button). */
@@ -195,10 +179,8 @@ async function install(update: Update) {
   } catch (e) {
     busy = false;
     st().setUpdating(null);
-    await message(`アップデートに失敗しました。もう一度試すか、GitHub から新しい版を入れてください。\n\n${String(e)}`, {
-      title: `${APP_NAME} のアップデート`,
-      kind: "error",
-    });
+    // Also when it started from the settings: the dialog says why, and retries.
+    setPrompt({ kind: "failed", version: update.version, error: String(e) });
     return;
   }
   st().setUpdating(null);
