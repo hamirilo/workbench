@@ -7,6 +7,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { ShortcutHelp } from "./components/ShortcutHelp";
 import { StatusBar } from "./components/StatusBar";
 import { Toasts } from "./components/Toasts";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { Toolbar } from "./components/Toolbar";
 import { checkInterrupted } from "./lib/actions";
 import { runKey } from "./lib/commands";
@@ -51,6 +52,7 @@ export default function App() {
       <StoppedDialog />
       <NotUndoneDialog />
       {dropping && <DropOverlay />}
+      <UpdateDialog />
       <Toasts />
     </div>
   );
