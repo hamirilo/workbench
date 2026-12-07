@@ -23,6 +23,18 @@
         "visibleOnAllWorkspaces": true,
         "skipTaskbar": true,
         "visible": false
+      },
+      {
+        "label": "update",
+        "title": "Meter のアップデート",
+        "url": "update.html",
+        "width": 440,
+        "height": 180,
+        "decorations": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {

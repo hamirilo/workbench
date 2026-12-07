@@ -58,6 +58,43 @@ fn reveal_log(app: &AppHandle) {
     }
 }
 
+/// The update window: what the last check found.
+#[tauri::command]
+fn update_state() -> update::UpdateState {
+    update::state()
+}
+
+/// "更新して再起動" in the update window.
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    update::install_found(&app);
+}
+
+/// "もう一度確認" in the update window: the result shows there again.
+#[tauri::command]
+fn retry_update_check(app: AppHandle) {
+    update::check(&app, true);
+}
+
+/// The update window has laid out what it shows: size it to `height`, and
+/// with `show`, bring it up.
+#[tauri::command]
+fn fit_update_window(app: AppHandle, height: f64, show: bool) {
+    update::fit_window(&app, height, show);
+}
+
+#[tauri::command]
+fn close_update_window(app: AppHandle) {
+    update::close_window(&app);
+}
+
+/// A version's GitHub release page (this one's without `version`). The URL is
+/// made here, so the window can't open any other.
+#[tauri::command]
+fn open_release_page(app: AppHandle, version: Option<String>) {
+    update::open_release_page(&app, &version.unwrap_or_else(|| app.package_info().version.to_string()));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -80,7 +117,6 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(login_item::plugin())
         .setup(|app| {
@@ -106,16 +142,30 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
+            // Closing the update window only hides it, for the next result.
+            WindowEvent::CloseRequested { api, .. } if window.label() == update::WINDOW => {
+                api.prevent_close();
+                update::close_window(window.app_handle());
+            }
             // Closing the popup only hides it; quit from the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 popup::hide(window.app_handle());
             }
             // The popup goes away when another app is clicked, like a menu.
-            WindowEvent::Focused(false) => popup::blurred(window.app_handle()),
+            WindowEvent::Focused(false) if window.label() == popup::LABEL => popup::blurred(window.app_handle()),
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![snapshot, hide_popup])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            hide_popup,
+            update_state,
+            install_update,
+            retry_update_check,
+            fit_update_window,
+            close_update_window,
+            open_release_page,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
